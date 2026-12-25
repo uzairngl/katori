@@ -9,15 +9,26 @@ import { questionFor, readAnswer, SCHEMA, swapFood, SYSTEM } from './reading.js'
 import { openSheet } from './sheet.js';
 
 const KEY_PAGE = 'https://aistudio.google.com/api-keys';
+const PROJECTS_PAGE = 'https://aistudio.google.com/projects';
 const LONGEST_SIDE = 1536; // enough for small print, and far smaller than the original
 const plural = (count, one, many) => `${num(count)} ${count === 1 ? one : many}`;
+
+/** What to show for a problem: our words, Google's reason if it refused, and where to fix it. */
+function explain({ kind, reason }) {
+  const atGoogle = ['verify', 'refused', 'credit'].includes(kind);
+  return [
+    PROBLEMS[kind] ?? PROBLEMS.odd,
+    reason && (atGoogle || !PROBLEMS[kind] || kind === 'odd') && h('span.reason', {}, `Google's reason: ${reason}`),
+    atGoogle && h('a.reason', { href: PROJECTS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Open your projects in AI Studio'),
+  ].filter(Boolean);
+}
 
 // The key
 /** `done` runs after the key is saved or removed. */
 export function keyPage({ get, save }, done) {
   const saved = Boolean(get());
   const error = h('p.error', { role: 'alert', hidden: true });
-  const say = (text) => { error.textContent = text; error.hidden = !text; };
+  const say = (...parts) => { error.replaceChildren(...parts.filter(Boolean)); error.hidden = !parts[0]; };
   const input = h('input', {
     id: 'gemini-key', type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', maxlength: 220, oninput: () => say(''),
   });
@@ -37,12 +48,13 @@ export function keyPage({ get, save }, done) {
         say(key ? "That doesn't look like a whole key. Copy it again with the copy button." : 'Paste your key first.');
         return input.focus();
       }
+      say('');
       waiting = true;
       button.textContent = 'Checking';
       const problem = await checkKey(key);
       waiting = false;
       button.textContent = 'Check and save';
-      if (problem) return say(PROBLEMS[problem] ?? PROBLEMS.odd);
+      if (problem) return say(...explain(problem));
       await store(key);
     },
   },
@@ -106,7 +118,7 @@ export function photoPage({ getKey, getDishes, kitchen, onRead, onByHand }) {
   const other = h('button.text', { type: 'button' });
   const hand = h('button.text', { type: 'button', onclick: onByHand }, 'Add it by hand');
   const pick = () => { input.value = ''; input.click(); };
-  const say = (text) => { error.textContent = text ?? ''; error.hidden = !text; };
+  const say = (...parts) => { error.replaceChildren(...parts.filter(Boolean)); error.hidden = !parts[0]; };
 
   function draw() {
     frame.hidden = noteField.hidden = !picture;
@@ -148,7 +160,7 @@ export function photoPage({ getKey, getDishes, kitchen, onRead, onByHand }) {
       });
       result = readAnswer(answer, context);
     } catch (problem) {
-      if (problem.kind !== 'cancelled') say(PROBLEMS[problem.kind] ?? PROBLEMS.odd);
+      if (problem.kind !== 'cancelled') say(...explain(problem));
     }
     running = null;
     draw();

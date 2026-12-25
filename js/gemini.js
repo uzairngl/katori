@@ -10,7 +10,10 @@ const TIMEOUT = 90_000;
 /** What went wrong, in words. `kind` is one of these names. */
 export const PROBLEMS = {
   key: "Google didn't accept your key. If you just made it, wait a minute and try again. Otherwise paste it again in You, Photo reading.",
-  refused: 'Google refused this key. Open Google AI Studio to see whether the key or its project is blocked.',
+  verify: "Google wants you to verify your project first. It's free: tap Verify project on the page below.",
+  leaked: 'Google has blocked this key. Make a new one, then paste it in You, Photo reading.',
+  credit: "This key's project uses prepaid billing and has no credit left. Use a key from a project with billing off.",
+  refused: "Google knows this key, but won't let its project read photos. Check the project's status on the page below.",
   place: "Google doesn't offer this service where you are now. A VPN can cause this.",
   day: "You've used up today's free photo readings. They come back at midnight Pacific time, between 12 and 1 pm in Pakistan.",
   minute: 'Too many photos at once. Wait a minute, then try again.',
@@ -22,11 +25,13 @@ export const PROBLEMS = {
   odd: "Photo reading didn't work. Try again, or add the food by hand.",
 };
 
+/** `reason` is Google's own explanation, if it gave one. It is text from outside, so only show it as text. */
 export class PhotoError extends Error {
-  constructor(kind) {
+  constructor(kind, reason = '') {
     super(kind);
     this.name = 'PhotoError';
     this.kind = kind;
+    this.reason = reason;
   }
 }
 
@@ -43,10 +48,17 @@ export function problemOf(status, body) {
   if (status === 401 || all.includes('API_KEY_INVALID')) return 'key';
   if (/location is not supported/i.test(all)) return 'place';
   if (BLOCKED.includes(error.code)) return 'blocked';
-  if (status === 402 || status === 403) return 'refused';
+  if (status === 402) return 'credit';
+  if (status === 403) return /leaked|key[^.]*blocked/i.test(all) ? 'leaked' : /VERIFICATION_REQUIRED|verif(y|ied) your|needs? verif/i.test(all) ? 'verify' : 'refused';
   if (status === 404) return 'model';
   if (status === 429) return error.code === 'quota_exceeded' || /per.?day/i.test(all) ? 'day' : 'minute';
   return status >= 500 ? 'busy' : 'odd';
+}
+
+/** Google's explanation, short enough to show and without the key. */
+function reasonOf(body, key) {
+  const message = [body].flat()[0]?.error?.message;
+  return typeof message === 'string' ? message.replaceAll(key, 'your key').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
 }
 
 async function call(path, { key, body, signal, fetcher, timeout }) {
@@ -68,7 +80,7 @@ async function call(path, { key, body, signal, fetcher, timeout }) {
     const text = await response.text();
     let data = null;
     try { data = JSON.parse(text); } catch { /* handled just below */ }
-    if (!response.ok) throw new PhotoError(problemOf(response.status, data));
+    if (!response.ok) throw new PhotoError(problemOf(response.status, data), reasonOf(data, key));
     return data;
   } catch (error) {
     if (error instanceof PhotoError) throw error;
@@ -115,12 +127,22 @@ export async function askGemini({ key, system, question, image, schema, signal, 
   throw new PhotoError('odd');
 }
 
-/** Asks about a model, which sends no photo. Resolves to null when the key works, or a problem. */
+/**
+ * Asks each model for one word, with no photo. Only a real question shows whether the key
+ * may be used: looking up a model works even when its project is refused.
+ * Resolves to null when the key works, or the PhotoError.
+ */
 export async function checkKey(key, fetcher = (...a) => fetch(...a)) {
-  try {
-    await call(`models/${MODELS[0]}`, { key, fetcher, timeout: 15_000 });
-    return null;
-  } catch (error) {
-    return error.kind === 'model' ? null : error.kind;
+  let problem;
+  for (const model of MODELS) {
+    try {
+      await call('interactions', { key, fetcher, timeout: 30_000, body: { model, store: false, input: [{ type: 'text', text: 'Reply with the word ok.' }] } });
+      return null;
+    } catch (error) {
+      if (['day', 'minute'].includes(error.kind)) return null; // the key works, it is only used up for now
+      problem = error;
+      if (!TRY_NEXT.includes(error.kind)) break;
+    }
   }
+  return problem.kind === 'model' ? new PhotoError('odd', problem.reason) : problem;
 }
