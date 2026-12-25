@@ -3,23 +3,23 @@ import { num } from './calc.js';
 import { h, icon } from './dom.js';
 import { segmented } from './fields.js';
 import { FOODS } from './foods.js';
-import { askGemini, checkKey, looksLikeKey, PROBLEMS } from './gemini.js';
+import { askAI, checkKey, looksLikeKey, PROBLEMS } from './groq.js';
 import { likelyRange, MEALS, sum } from './nutrition.js';
 import { questionFor, readAnswer, SCHEMA, swapFood, SYSTEM } from './reading.js';
 import { openSheet } from './sheet.js';
 
-const KEY_PAGE = 'https://aistudio.google.com/api-keys';
-const PROJECTS_PAGE = 'https://aistudio.google.com/projects';
+const KEY_PAGE = 'https://console.groq.com/keys';
+const ACCOUNT_PAGE = 'https://console.groq.com/';
 const LONGEST_SIDE = 1536; // enough for small print, and far smaller than the original
 const plural = (count, one, many) => `${num(count)} ${count === 1 ? one : many}`;
 
-/** What to show for a problem: our words, Google's reason if it refused, and where to fix it. */
+/** What to show for a problem: our words, Groq's reason if it refused, and where to fix it. */
 function explain({ kind, reason }) {
-  const atGoogle = ['verify', 'refused', 'credit'].includes(kind);
+  const refused = kind === 'refused';
   return [
     PROBLEMS[kind] ?? PROBLEMS.odd,
-    reason && (atGoogle || !PROBLEMS[kind] || kind === 'odd') && h('span.reason', {}, `Google's reason: ${reason}`),
-    atGoogle && h('a.reason', { href: PROJECTS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Open your projects in AI Studio'),
+    reason && ['refused', 'place', 'odd'].includes(kind) && h('span.reason', {}, `Groq's reason: ${reason}`),
+    refused && h('a.reason', { href: ACCOUNT_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Open your Groq account'),
   ].filter(Boolean);
 }
 
@@ -30,7 +30,7 @@ export function keyPage({ get, save }, done) {
   const error = h('p.error', { role: 'alert', hidden: true });
   const say = (...parts) => { error.replaceChildren(...parts.filter(Boolean)); error.hidden = !parts[0]; };
   const input = h('input', {
-    id: 'gemini-key', type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', maxlength: 220, oninput: () => say(''),
+    id: 'groq-key', type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', maxlength: 220, oninput: () => say(''),
   });
   const button = h('button.primary', { type: 'submit' }, 'Check and save');
   let waiting = false;
@@ -45,7 +45,7 @@ export function keyPage({ get, save }, done) {
       if (waiting) return;
       const key = input.value.trim();
       if (!looksLikeKey(key)) {
-        say(key ? "That doesn't look like a whole key. Copy it again with the copy button." : 'Paste your key first.');
+        say(key ? "That doesn't look like a whole Groq key, which starts with gsk_. Copy it again with the copy button." : 'Paste your key first.');
         return input.focus();
       }
       say('');
@@ -60,18 +60,18 @@ export function keyPage({ get, save }, done) {
   },
     h('p.intro', {}, saved
       ? 'A key is saved on this phone, so photo reading is on. Paste a new one to replace it.'
-      : 'Photo reading uses a free key from Google. You only do this once.'),
+      : 'Photo reading uses a free key from Groq. You only do this once.'),
     h('ol.how', {},
-      h('li', {}, h('a', { href: KEY_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Open Google AI Studio'), ' and sign in.'),
-      h('li', {}, 'Tap Create API key. Leave billing off, so it can never cost you anything.'),
+      h('li', {}, h('a', { href: KEY_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Open Groq'), ' and make a free account.'),
+      h('li', {}, "Tap Create API Key. Stay on the free plan and don't add a card, so it can never cost you anything."),
       h('li', {}, 'Copy the key and paste it here.')),
-    h('div.field', {}, h('div.field-top', {}, h('label', { for: 'gemini-key' }, 'Gemini key')),
+    h('div.field', {}, h('div.field-top', {}, h('label', { for: 'groq-key' }, 'Groq key')),
       h('div.number-box.words', {}, input), error),
     button,
     saved && h('button.text.danger', { type: 'button', onclick: () => store(null) }, 'Remove the key'),
     h('div.notice.info', {}, icon('caution'), h('div', {},
-      'Google gets the photo, your note, your katori and roti size and the names of your saved dishes. It never gets your profile or your log. ',
-      'On the free plan Google may use photos to improve its products, and people may look at them. Keep faces and papers out of the picture.')),
+      'Groq gets the photo, your note, your katori and roti size and the names of your saved dishes. It never gets your profile or your log. ',
+      "Groq says it doesn't keep photos by default, but it may log some for up to 30 days to fix faults or look into abuse. Keep faces and papers out of the picture.")),
     h('p.note', {}, 'The key stays on this phone. It is never part of a backup. Treat it like a password.'));
 }
 
@@ -155,7 +155,7 @@ export function photoPage({ getKey, getDishes, kitchen, onRead, onByHand }) {
     const context = { foods: FOODS, dishes: getDishes(), kitchen };
     let result = null;
     try {
-      const answer = await askGemini({
+      const answer = await askAI({
         key: getKey(), system: SYSTEM, question: questionFor({ ...context, note: note.value }), schema: SCHEMA, image: picture.split(',')[1], signal: mine.signal,
       });
       result = readAnswer(answer, context);

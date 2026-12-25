@@ -16,7 +16,7 @@ import { assess, series } from './trend.js';
 import { youView } from './you.js';
 
 const root = document.getElementById('app');
-const fresh = () => ({ profile: null, overrides: {}, kitchen: { ...DEFAULT_KITCHEN }, dishes: [], body: [], learned: null, snoozedOn: null, geminiKey: null, tab: 'today', day: dayKey(), openedOn: dayKey() });
+const fresh = () => ({ profile: null, overrides: {}, kitchen: { ...DEFAULT_KITCHEN }, dishes: [], body: [], learned: null, snoozedOn: null, groqKey: null, tab: 'today', day: dayKey(), openedOn: dayKey() });
 const state = fresh();
 
 /** Runs something that saves. Says so in words if the phone refuses. */
@@ -161,16 +161,16 @@ async function deleteFood(entry) {
 /** Keeps the key on this phone, or forgets it when \key\ is null. */
 async function saveKey(key) {
   try {
-    await write('geminiKey', key);
+    await write('groqKey', key);
   } catch (error) {
     console.error(error);
     return false; // the form says so
   }
-  state.geminiKey = key;
+  state.groqKey = key;
   if (state.tab === 'you') drawMain();
   return true;
 }
-const photoKey = { get: () => state.geminiKey, save: saveKey };
+const photoKey = { get: () => state.groqKey, save: saveKey };
 
 async function addFood() {
   let entries = [];
@@ -222,7 +222,7 @@ function importBackup() {
       const count = (await allEntries().catch(() => [])).length;
       confirmRestore(backup, { log: count, dishes: state.dishes.length }, async () => {
         if (!(await attempt(() => replaceAll(backup), "The backup couldn't be restored, so nothing was changed."))) return;
-        Object.assign(state, fresh(), backup.settings, { dishes: backup.dishes, body: backup.body, geminiKey: state.geminiKey });
+        Object.assign(state, fresh(), backup.settings, { dishes: backup.dishes, body: backup.body, groqKey: state.groqKey });
         forgetDay();
         resetNumber();
         await drawMain();
@@ -255,7 +255,7 @@ async function buildView(options) {
     return youView(liveProfile(), result, {
       saveProfile, startOver, kitchen: state.kitchen, onExport: exportBackup, onImport: importBackup,
       dishCount: state.dishes.length, onDishes: () => openDishes(dishActions),
-      hasKey: Boolean(state.geminiKey), onPhotos: () => openPhotoSettings(photoKey),
+      hasKey: Boolean(state.groqKey), onPhotos: () => openPhotoSettings(photoKey),
       onKitchen: () => openKitchen(state.kitchen, (v) => saveSetting('kitchen', v)),
     });
   }
@@ -364,8 +364,9 @@ async function keepOffline() {
 
 async function start() {
   try {
-    const [dishes, body, profile, overrides, kitchen, draft, geminiKey, learned, snoozedOn] = await Promise.all([allDishes(), allBody(), ...['profile', 'overrides', 'kitchen', 'draft', 'geminiKey', 'learned', 'snoozedOn'].map(read)]);
-    state.geminiKey = geminiKey ?? null;
+    const [dishes, body, profile, overrides, kitchen, draft, groqKey, learned, snoozedOn, oldKey] = await Promise.all([allDishes(), allBody(), ...['profile', 'overrides', 'kitchen', 'draft', 'groqKey', 'learned', 'snoozedOn', 'geminiKey'].map(read)]);
+    state.groqKey = groqKey ?? null;
+    if (oldKey) write('geminiKey', null).catch(console.error); // photos used to be read by Google
     if (profile && Object.keys(validateProfile(profile)).length === 0) {
       Object.assign(state, { dishes, body, learned: learned ?? null, snoozedOn: snoozedOn ?? null, profile, overrides: overrides ?? {}, kitchen: { ...DEFAULT_KITCHEN, ...kitchen } });
       await drawMain();

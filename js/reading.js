@@ -6,7 +6,7 @@ import { flatten, nutrientsFor, searchFoods, unitsOf } from './nutrition.js';
 
 const MAX_ITEMS = 10;
 const MAX_ITEM_GRAMS = 3000;
-const MAX_DISHES = 60;
+const MAX_DISHES = 40; // the likeliest come first, and the free plan limits the size
 // These sizes are only our own guess, so grams judged from the photo are better.
 const LOOSE = ['plate', 'half plate', 'serving spoon', 'grams'];
 

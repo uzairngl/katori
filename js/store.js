@@ -1,5 +1,5 @@
 // Everything is kept in IndexedDB on this device. This file sends nothing anywhere.
-//   settings  profile, overrides, kitchen, draft, geminiKey, learned, snoozedOn (by name)
+//   settings  profile, overrides, kitchen, draft, groqKey, learned, snoozedOn (by name)
 //   log       one record per food eaten, with its own copy of the nutrients
 //   dishes    saved dishes, in the same shape as a food
 //   days      the calorie target that applied on each logged day
@@ -84,13 +84,13 @@ export const clearAll = () => run(['settings', 'log', 'days', 'dishes', 'body'],
 });
 
 /**
- * Swaps everything for a backup. If any part fails, nothing changes. The Gemini key
+ * Swaps everything for a backup. If any part fails, nothing changes. The Groq key
  * is never in a backup, so the one on this phone stays.
  */
 export const replaceAll = ({ settings, log, days, dishes, body }) => run(['settings', 'log', 'days', 'dishes', 'body'], 'readwrite', (s, l, d, m, b) => {
   [l, d, m, b].forEach((store) => store.clear());
-  s.delete(IDBKeyRange.upperBound('geminiKey', true));
-  s.delete(IDBKeyRange.lowerBound('geminiKey', true));
+  s.delete(IDBKeyRange.upperBound('groqKey', true));
+  s.delete(IDBKeyRange.lowerBound('groqKey', true));
   for (const [key, value] of Object.entries(settings)) s.put(value, key);
   log.forEach((entry) => l.put(entry));
   days.forEach((day) => d.put(day));
