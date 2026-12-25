@@ -43,12 +43,18 @@ export function openSheet(title, build, { tall = false } = {}) {
   // The iPhone keyboard covers the bottom of the page, so lift the sheet above it.
   const view = window.visualViewport;
   const fitKeyboard = () => {
-    const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+    // iPhones can report a keyboard that has already gone, so only trust it while typing.
+    const typing = document.activeElement?.matches('input:not([type=radio]), textarea');
+    const covered = typing ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
     dialog.style.setProperty('--keyboard', `${covered}px`);
   };
 
+  // The sheet itself must never scroll away, only what is inside it.
+  dialog.addEventListener('scroll', () => { dialog.scrollTop = 0; });
+
   const remove = () => {
     view?.removeEventListener('resize', fitKeyboard);
+    view?.removeEventListener('scroll', fitKeyboard);
     dialog.close();
     dialog.remove();
   };
@@ -122,6 +128,7 @@ export function openSheet(title, build, { tall = false } = {}) {
   dialog.showModal();
   heading.focus({ preventScroll: true });
   view?.addEventListener('resize', fitKeyboard);
+  view?.addEventListener('scroll', fitKeyboard);
   height = panel.offsetHeight;
   if (!still) {
     paint(height);
