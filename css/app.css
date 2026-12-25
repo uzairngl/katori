@@ -356,7 +356,7 @@ button.notice b { color: var(--accent-ink); font-weight: 600; }
 .tabs button:active .icon { transform: scale(0.9); }
 .tabs .icon { transition: transform 140ms var(--ease-out); }
 
-.sheet-host { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
+.sheet-host { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; overflow: clip; } /* clip: iPhones can scroll what is only hidden */
 .sheet-host::backdrop { background: none; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); touch-action: none; }
 html:has(dialog[open]) { overflow: hidden; }
