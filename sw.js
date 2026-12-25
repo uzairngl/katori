@@ -1,6 +1,6 @@
 // Keeps the app working offline. Change VERSION with every release so phones
 // download the new files. It never touches the user's data, which is in IndexedDB.
-const VERSION = 'katori-11';
+const VERSION = 'katori-12';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/add.js', 'js/app.js', 'js/backup.js', 'js/calc.js', 'js/chart.js', 'js/dish-form.js', 'js/dishes.js', 'js/dom.js', 'js/fields.js', 'js/foods.js', 'js/gemini.js', 'js/history.js',
